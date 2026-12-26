@@ -740,7 +740,7 @@ function renderPane() {
     <h2 style="margin:12px 0 4px">${esc(inc.title)}</h2>
     <div class="steps" role="tablist" aria-label="Mission steps" style="margin:14px 0 18px">${tabs.map(([k, l, s]) => `<button class="tab" role="tab" data-t="${k}" aria-selected="${run.tab === k}" tabindex="${run.tab === k ? 0 : -1}"><b>${l}</b><span class="small" style="opacity:.75">${s}</span></button>`).join("")}</div>
     <div id="tabbody" role="tabpanel"></div></div>`;
-  $$("#pane .tab").forEach(b => b.onclick = () => { S.run.tab = b.dataset.t; save(); renderPane(); $(`#pane .tab[data-t="${S.run.tab}"]`)?.focus(); });
+  $$("#pane .tab").forEach(b => b.onclick = () => { S.run.tab = b.dataset.t; save(); renderPane(); $(`#pane .tab[data-t="${S.run.tab}"]`)?.focus({ preventScroll: true }); ideIntoView(); });
   arrowTabs($("#pane .steps"));
   document.body.classList.toggle("patching", run.tab === "patch");
   ({ read: tabRead, patch: tabPatch, ship: tabShip })[run.tab]();
@@ -781,12 +781,12 @@ function tabRead() {
     ${inc.repo ? `<h3 style="margin:18px 0 8px">Debug journal</h3><p class="small muted">Write what you check, what you rule out and why, as you go. It's scored on how you investigate.</p><textarea id="journal" placeholder="Started with the privacy ticket because it's the highest impact…">${esc(st.journal)}</textarea>` : ""}
     <div style="margin-top:18px" id="hintbox">${st.hints ? inc.hints.slice(0, st.hints).map((h, i) => `<div class="hint" style="margin-bottom:8px"><b>Hint ${i + 1}.</b> ${esc(h)}</div>`).join("") : ""}</div>
     <div class="row" style="margin-top:8px"><button class="btn dark" id="topatch">Open the code</button>${st.hints < inc.hints.length && st.score == null ? `<button class="btn soft" id="hint">Hint ${st.hints + 1} of ${inc.hints.length} (−${HINT_COST[st.hints + 1] - HINT_COST[st.hints]})</button>` : ""}</div>`;
-  $$("#tabbody [data-f]").forEach(b => b.onclick = () => { st.file = b.dataset.f; S.run.tab = "patch"; save(); renderPane(); });
-  $("#topatch").onclick = () => { S.run.tab = "patch"; save(); renderPane(); };
+  $$("#tabbody [data-f]").forEach(b => b.onclick = () => { st.file = b.dataset.f; S.run.tab = "patch"; save(); renderPane(); ideIntoView(); });
+  $("#topatch").onclick = () => { S.run.tab = "patch"; save(); renderPane(); ideIntoView(); };
   const hb = $("#hint"); if (hb) hb.onclick = () => { if (document.querySelector("[role=dialog]") || shipping.has(S.run.cur)) return; confirmModal(`Show hint ${st.hints + 1}?`, `This hint costs ${HINT_COST[st.hints + 1] - HINT_COST[st.hints]} points on this incident. Hints get more expensive as they get more specific.`, "Show it", () => { if (st.hints < inc.hints.length && st.score == null) st.hints++; save(); tabRead(); }); };
   const j = $("#journal"); if (j) j.oninput = () => { st.journal = j.value; saveRun(); };
 }
-const KEYS = [["Run", "run"], ["⇥", "tab"], ["⇤", "untab"], ["(", "("], [")", ")"], ["[", "["], ["]", "]"], ["{", "{"], ["}", "}"], [":", ":"], ['"', '"'], ["'", "'"], ["=", "="], ["_", "_"], ["#", "#"], [".", "."], ["↶", "undo"]];
+const KEYS = [["Run", "run"], ["Explain", "explain"], ["⇥", "tab"], ["⇤", "untab"], ["(", "("], [")", ")"], ["[", "["], ["]", "]"], ["{", "{"], ["}", "}"], [":", ":"], ['"', '"'], ["'", "'"], ["=", "="], ["_", "_"], ["#", "#"], [".", "."], ["↶", "undo"]];
 function scratchTemplate(inc) {
   const mod = (inc.owned && inc.owned[0] || Object.keys(inc.files)[0]).replace(/\.py$/, "");
   return `# Scratch console: run any Python against this service's code.\n# Reproduce the bug, test a hypothesis, write your own check.\n# print() output appears below. Runs are part of how you're assessed.\nimport ${mod}\n\nprint(dir(${mod}))\n`;
@@ -897,7 +897,8 @@ function ideState(st, inc) {
   st.pos = st.pos || {};
   if (st.side === undefined) st.side = ideMobile() ? null : "explorer";
   if (!st.panel) st.panel = "results";
-  if (st.panelOpen === undefined) st.panelOpen = !ideMobile();
+  if (st.panelOpen === undefined) st.panelOpen = false;   // the panel opens by itself when tests or scratch run, so the editor gets the room until then
+  if (st.side === "coach") { st.side = ideMobile() ? null : "explorer"; st.coachOpen = true; }   // older saves kept the coach in the left sidebar
 }
 function tabPatch() {
   const run = S.run, id = run.cur, inc = byId[id], st = run.inc[id];
@@ -905,7 +906,7 @@ function tabPatch() {
   ideState(st, inc);
   if (cm) { try { cm.swapDoc(new CodeMirror.Doc("")); } catch {} cm = null; }   // release docs held by an old editor
   const key = `${run.id}|${id}`; if (IDE.key !== key) { IDE.key = key; IDE.nav = []; IDE.fwd = []; }
-  $("#tabbody").innerHTML = `<div class="ide${st.side ? " side-open" : ""}${st.side === "coach" ? " side-coach" : ""}${st.panelOpen ? " panel-open" : ""}" id="ide">
+  $("#tabbody").innerHTML = `<div class="ide${st.side ? " side-open" : ""}${st.coachOpen ? " coach-open" : ""}${st.coachOpen && IDE.peek ? " coach-peek" : ""}${st.panelOpen ? " panel-open" : ""}" id="ide">
     <div class="ide-top">
       <button class="ib" data-act="files" title="Explorer (Ctrl/Cmd-B)" aria-label="Explorer">${ideIcon("files")}</button>
       <button class="ib" data-act="search" title="Search all files (Ctrl/Cmd-Shift-F)" aria-label="Search all files">${ideIcon("search")}</button>
@@ -914,12 +915,12 @@ function tabPatch() {
       <button class="ib" data-act="back" title="Go back (Alt-Left)" aria-label="Go back">${ideIcon("back")}</button>
       <button class="ib" data-act="fwd" title="Go forward (Alt-Right)" aria-label="Go forward">${ideIcon("fwd")}</button>
       <button class="ide-cmd" data-act="palette" title="Quick open (Ctrl/Cmd-P)"><span>${esc(id)}</span><kbd>${/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? "⌘" : "Ctrl+"}P</kbd></button>
-      <button class="ib" data-act="def" title="Go to definition (F12, or Ctrl/Cmd-click)" aria-label="Go to definition">${ideIcon("def")}</button>
-      <button class="ide-coach" data-act="coach" title="Coach: learn how to find and fix this bug, step by step">${ideIcon("coach")}<span>Coach</span></button>
-      <span class="ide-grow"></span>
+      <button class="ib ide-def" data-act="def" title="Go to definition (F12, or Ctrl/Cmd-click)" aria-label="Go to definition">${ideIcon("def")}</button>
+      <button class="ide-coach" data-act="coach" title="Coach: understand the code, then find the bug step by step">${ideIcon("coach")}<span class="lbl">Coach</span></button>
+      <span class="ide-acts">
       ${ideLocked(st) ? `<span class="ide-badge">Shipped: read only</span>` : ""}
       <button class="ide-run" id="run"${checksBusy.has(id) ? " disabled" : ""} title="Run the visible tests (Ctrl/Cmd-Enter)">${checksBusy.has(id) ? `<span class="busy"></span> Running` : `${ideIcon("run")}<span class="lbl">Run tests</span>`}</button>
-      <button class="ide-run alt" id="runscr" title="Run scratch.py in the terminal">${ideIcon("term")}<span class="lbl">Run scratch</span></button>
+      <button class="ide-run alt" id="runscr" title="Run scratch.py in the terminal">${ideIcon("term")}<span class="lbl">Run scratch</span></button></span>
     </div>
     <div class="ide-body">
       <aside class="ide-side" id="ideside" aria-label="Sidebar"></aside>
@@ -927,7 +928,7 @@ function tabPatch() {
       <main class="ide-main">
         <div class="ide-tabs" id="idetabs" role="tablist" aria-label="Open files"></div>
         <div class="ide-crumbs" id="idecrumbs"></div>
-        ${coarse() && !ideRO(inc, st, st.file) ? `<div class="keybar" id="keybar">${KEYS.map(([l, v]) => `<button data-k="${esc(v)}" aria-label="${v === "tab" ? "Indent" : v === "untab" ? "Outdent" : v === "undo" ? "Undo" : v === "run" ? "Run" : "Insert " + esc(l)}">${esc(l)}</button>`).join("")}</div>` : ""}
+        ${coarse() && !ideRO(inc, st, st.file) ? `<div class="keybar" id="keybar">${KEYS.map(([l, v]) => `<button data-k="${esc(v)}" aria-label="${v === "tab" ? "Indent" : v === "untab" ? "Outdent" : v === "undo" ? "Undo" : v === "run" ? "Run" : v === "explain" ? "Explain this line" : "Insert " + esc(l)}">${esc(l)}</button>`).join("")}</div>` : ""}
         <div class="editor ide-editor" id="ed"></div>
         <section class="ide-panel" id="idepanel" aria-label="Panel">
           <div class="ide-ptabs" role="tablist">
@@ -937,10 +938,11 @@ function tabPatch() {
           <div class="ide-pbody" id="out" aria-live="polite"></div>
         </section>
       </main>
+      <aside class="ide-coachpane" id="idecoach" aria-label="Coach"></aside>
     </div>
     <div class="ide-status" id="idestatus"></div>
   </div>`;
-  ideRenderSide(); ideRenderTabs(); ideRenderPanel();
+  ideRenderSide(); ideRenderCoach(); ideRenderTabs(); ideRenderPanel();
   ideMountEditor();
   $$("#ide [data-act]").forEach(b => b.onclick = () => ideAct(b.dataset.act));
   $$("#ide [data-p]").forEach(b => b.onclick = () => { st.panel = b.dataset.p; st.panelOpen = true; saveRun(); $("#ide").classList.add("panel-open"); ideRenderPanel(); });
@@ -953,6 +955,7 @@ function tabPatch() {
     b.onclick = () => {
       const k = b.dataset.k;
       if (k === "run") { st.file === FILE_SCRATCH ? runScratch() : runChecks(true); return; }
+      if (k === "explain") { explainHere(); return; }
       if (cm) {
         if (k === "tab") cm.somethingSelected() ? cm.indentSelection("add") : cm.replaceSelection("    ");
         else if (k === "untab") cm.indentSelection("subtract");
@@ -970,14 +973,24 @@ function tabPatch() {
   });
   dockKeybar();
 }
+function ideIntoView() {   // bring the step tabs and the whole editor into view when the Patch step opens
+  if (S.run?.tab !== "patch") return; const s = $("#pane .steps"), i = $("#ide"); if (!s || !i) return;
+  const hdr = ($(".top")?.offsetHeight || 58) + 8, top = Math.max(0, s.getBoundingClientRect().top + scrollY - hdr);
+  if (Math.abs(scrollY - top) > 24) try { scrollTo({ top, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); } catch { scrollTo(0, top); }
+}
 function ideCtx() { const run = S.run; if (!run || !run.cur) return null; const id = run.cur; return { run, id, inc: byId[id], st: run.inc[id] }; }
+function ideCoachOverlay() { const i = $("#ide"); return !!i && i.clientWidth > 0 && i.clientWidth < 980; }
+function ideRenderCoach() {
+  const c = ideCtx(), el = $("#idecoach"); if (!c || !el) return;
+  $$("#ide .ide-top .ide-coach").forEach(b => { b.classList.toggle("on", !!c.st.coachOpen); b.setAttribute("aria-pressed", String(!!c.st.coachOpen)); });
+  if (!c.st.coachOpen) { el.innerHTML = ""; return; }
+  coachRender(el);
+}
 function ideRenderSide() {
   const c = ideCtx(), el = $("#ideside"); if (!c || !el) return;
   const { inc, st, id } = c, mods = modified(id);
-  $$("#ide .ide-top [data-act]").forEach(b => b.classList.toggle("on", b.dataset.act === (st.side === "explorer" ? "files" : st.side)));
+  $$("#ide .ide-top [data-act]:not(.ide-coach)").forEach(b => b.classList.toggle("on", b.dataset.act === (st.side === "explorer" ? "files" : st.side)));
   if (!st.side) { el.innerHTML = ""; return; }
-  $$("#ide .ide-top .ide-coach").forEach(b => b.classList.toggle("on", st.side === "coach"));
-  if (st.side === "coach") { coachRender(el); return; }
   const item = (f, sub) => `<button class="ide-item${f === st.file ? " cur" : ""}${mods.includes(f) ? " mod" : ""}" data-f="${esc(f)}" title="${esc(ideLabel(f))}${ideRO(inc, st, f) ? " (read only)" : ""}"><span class="ide-fi">py</span><span class="ide-fn">${esc(ideLabel(f))}</span>${sub ? `<span class="ide-sub">${sub}</span>` : ""}</button>`;
   if (st.side === "explorer") {
     const own = Object.keys(inc.files).filter(f => isOwned(inc, f)), plat = Object.keys(inc.files).filter(f => !isOwned(inc, f));
@@ -1080,7 +1093,7 @@ function ideMountEditor() {
           "Cmd-Enter": () => ideRun(), "Ctrl-Enter": () => ideRun(), F12: () => ideGoToDef(), "Shift-F12": () => ideRefs(),
           "Cmd-/": x => x.toggleComment && x.toggleComment(), "Ctrl-/": x => x.toggleComment && x.toggleComment(),
           "Ctrl-G": "jumpToLine", "Cmd-G": "jumpToLine", "Shift-Ctrl-F": () => ideSearchSel(), "Shift-Cmd-F": () => ideSearchSel(),
-          "Ctrl-P": () => idePalette(""), "Cmd-P": () => idePalette(""), "Shift-Ctrl-O": () => idePalette("@"), "Shift-Cmd-O": () => idePalette("@"), "Ctrl-Space": () => ideComplete(), "Alt-Left": () => ideBack(), "Alt-Right": () => ideFwd(),
+          "Ctrl-P": () => idePalette(""), "Cmd-P": () => idePalette(""), "Shift-Ctrl-O": () => idePalette("@"), "Shift-Cmd-O": () => idePalette("@"), "Ctrl-Space": () => ideComplete(), "Alt-Left": () => ideBack(), "Alt-Right": () => ideFwd(), "Alt-E": () => explainHere(),
         } });
       cm.on("change", (x, ch) => {
         const cc = ideCtx(); if (!cc) return; const f2 = cc.st.file; if (ideRO(cc.inc, cc.st, f2)) return;
@@ -1104,7 +1117,7 @@ function ideMountEditor() {
   } else {
     ed.innerHTML = `<textarea class="fallback" id="fb" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" aria-label="Code editor: ${esc(ideLabel(f))}" ${ro ? "readonly" : ""}>${esc(ideText(inc, st, f))}</textarea>`;
     const t = $("#fb");
-    t.addEventListener("keydown", e => { if (e.key === "Tab") { e.preventDefault(); t.setRangeText("    ", t.selectionStart, t.selectionEnd, "end"); t.dispatchEvent(new Event("input")); } if ((e.metaKey || e.ctrlKey) && e.key === "Enter") ideRun(); });
+    t.addEventListener("keydown", e => { if (e.key === "Tab") { e.preventDefault(); t.setRangeText("    ", t.selectionStart, t.selectionEnd, "end"); t.dispatchEvent(new Event("input")); } if ((e.metaKey || e.ctrlKey) && e.key === "Enter") ideRun(); if (e.altKey && (e.key === "e" || e.key === "E" || e.code === "KeyE")) { e.preventDefault(); explainHere(); } });
     t.addEventListener("paste", e => { if ((e.clipboardData?.getData("text") || "").length > 120) st.pastes++; });
     t.oninput = () => { if (ro) return; if (f === FILE_SCRATCH) st.scratch = t.value; else st.files[f] = t.value; saveRun(); ideMarkMod(); };
   }
@@ -1115,7 +1128,7 @@ function ideMarkMod() {
   $$("#idetabs .ide-tab").forEach(t => { const m = mods.includes(t.dataset.f); t.classList.toggle("mod", m); const x = $(".ide-x", t); if (x) x.textContent = m ? "●" : "×"; });
   $$("#ideside .ide-item").forEach(t => t.classList.toggle("mod", mods.includes(t.dataset.f)));
 }
-function ideOpen(f, pos, { push = true } = {}) {
+function ideOpen(f, pos, { push = true, peek = null } = {}) {
   const c = ideCtx(); if (!c) return; const { st, inc } = c;
   if (!ideAllFiles(inc).includes(f)) return;
   if (push) { const cur = cm ? cm.getCursor() : st.pos?.[st.file] || { line: 0, ch: 0 }; IDE.nav.push({ file: st.file, line: cur.line, ch: cur.ch }); if (IDE.nav.length > 50) IDE.nav.shift(); IDE.fwd = []; }
@@ -1123,6 +1136,7 @@ function ideOpen(f, pos, { push = true } = {}) {
   st.file = f; if (!st.tabs.includes(f)) st.tabs.push(f);
   if (pos) st.pos[f] = { line: pos.line, ch: pos.ch || 0 };
   if (ideMobile() && st.side) { st.side = null; $("#ide")?.classList.remove("side-open"); }
+  if (st.coachOpen && ideCoachOverlay()) coachPeek(peek || `${ideLabel(f)}${pos ? ":" + (pos.line + 1) : ""}`);   // the coach covers the code on narrow screens: tuck it into a bar
   saveRun();
   const hadKeybar = !!$("#keybar"), needKeybar = coarse() && !ideRO(inc, st, f);
   if (hadKeybar !== needKeybar) { tabPatch(); ideFlash(pos); return; }
@@ -1177,12 +1191,12 @@ function ideFwd() { const c = ideCtx(); if (!c || !IDE.fwd.length) return; const
 function ideRun() { const c = ideCtx(); if (!c) return; c.st.file === FILE_SCRATCH ? runScratch() : runChecks(true); }
 function ideAct(a) {
   const c = ideCtx(); if (!c) return; const { st } = c; const ide = $("#ide");
-  const side = v => { st.side = st.side === v ? null : v; saveRun(); ide.classList.toggle("side-open", !!st.side); ide.classList.toggle("side-coach", st.side === "coach"); ideRenderSide(); if (st.side === "search") setTimeout(() => { const i = $("#idesq"); if (i) { i.focus(); i.select(); } }, 20); };
+  const side = v => { st.side = st.side === v ? null : v; if (st.side && ideMobile()) { st.coachOpen = false; ide.classList.remove("coach-open"); ideRenderCoach(); } saveRun(); ide.classList.toggle("side-open", !!st.side); ideRenderSide(); if (st.side === "search") setTimeout(() => { const i = $("#idesq"); if (i) { i.focus(); i.select(); } }, 20); };
   if (a === "files") side("explorer");
   else if (a === "search") side("search");
   else if (a === "outline") side("outline");
-  else if (a === "coach") side("coach");
-  else if (a === "closeside") { st.side = null; saveRun(); ide.classList.remove("side-open", "side-coach"); ideRenderSide(); }
+  else if (a === "coach" || a === "closecoach") { coachUnpeek(); st.coachOpen = a === "coach" ? !st.coachOpen : false; if (st.coachOpen && ideMobile() && st.side) { st.side = null; ide.classList.remove("side-open"); ideRenderSide(); } saveRun(); ide.classList.toggle("coach-open", !!st.coachOpen); ideRenderCoach(); setTimeout(() => cm && cm.refresh(), 30); if (st.coachOpen) setTimeout(() => { const p = $("#idecoach"); if (p) p.scrollTop = 0; }, 0); }
+  else if (a === "closeside") { st.side = null; saveRun(); ide.classList.remove("side-open"); ideRenderSide(); }
   else if (a === "back") ideBack();
   else if (a === "fwd") ideFwd();
   else if (a === "def") ideGoToDef();
@@ -1261,7 +1275,7 @@ const AREA_SUSPECTS = {
   Security: ["untrusted text is treated as instructions", "secrets or other users' data are in the prompt", "outputs aren't checked before use"],
   Quality: ["the measurement itself is wrong (denominator, leakage, judge)", "answers aren't grounded in sources", "a gate passes for the wrong reason"],
   DevOps: ["config parsing or a default changed with the deploy", "a required setting is missing", "health checks or startup fail for an unrelated reason"],
-  "Production repo": ["each ticket points to a different module", "the most recent commit touching that module", "a shared helper used by more than one ticket"],
+  "Production repo": ["the most recent commit that touched the module named in the ticket", "a shared helper used in more than one place", "input the code didn't expect, like an edge case or a time zone", "the ticket describes intended behaviour, not a bug"],
 };
 function coachState(st) { return (st.coach = st.coach || { stage: -1, notes: {}, fb: {}, nudges: {} }); }
 function coachScored() { return S.run && S.run.mode !== "drill"; }
@@ -1279,9 +1293,9 @@ function coachChanged(inc) {   // where the reference fix changes real code: fil
     const syms = ideSymbols(inc, { files: inc.files, scratch: "" }).filter(x => x.file === f && x.kind !== "variable");
     const seen = new Set();
     for (const k of (code.length ? code : [...touched].sort((a, b) => a - b))) {
-      const enc = syms.filter(x => x.line <= k).pop(); const fn = enc && (k === enc.line || A.slice(enc.line + 1, k + 1).every(l => !l.trim() || l.match(/^\s*/)[0].length > enc.indent)) ? enc.name : null;
+      const chain = ideCrumbs(inc, { files: inc.files, scratch: "" }, f, k), fn = chain.length ? chain.join(".") : null;
       const key = fn || "line" + k; if (seen.has(key)) continue; seen.add(key);
-      out.push({ file: f, line: fn ? Math.max(enc.line, k) : k, fn });
+      out.push({ file: f, line: k, fn });
       if (seen.size >= 3) break;
     }
   }
@@ -1292,7 +1306,8 @@ function coachEvidence(inc) {
   const root = coachWords(inc.root + " " + inc.fix);
   const scored = inc.logs.map(l => ({ l, n: [...coachWords(l)].filter(w => root.has(w)).length + (/ERROR|Error|WARN|500|504|COLLSCAN|Seq Scan|timed out|exceeded/.test(l) ? 1 : 0) }));
   const logs = scored.sort((a, b) => b.n - a.n).slice(0, 2).map(x => x.l);
-  const tr = (inc.trace || []).filter(t => t[0] > 0).sort((a, b) => b[2] - a[2])[0];
+  const spans = (inc.trace || []).filter(t => t[0] > 0), sig = /error|5\d\d|\bhit\b|miss|timeout|timed out|skipped|no tool|collscan|seq scan|exceeded|retry|denied|limit|stale|fallback/i;
+  const tr = spans.filter(t => sig.test(t[1] + " " + (t[3] || ""))).sort((a, b) => b[2] - a[2])[0] || spans.sort((a, b) => b[2] - a[2])[0];
   return { logs, span: tr ? `${tr[1]}: ${tr[2] >= 1000 ? (tr[2] / 1000).toFixed(1) + " s" : tr[2] + " ms"}${tr[3] ? " (" + tr[3] + ")" : ""}` : null };
 }
 function coachContent(inc, k) {
@@ -1304,11 +1319,11 @@ function coachContent(inc, k) {
       ask: "In one sentence: what is broken for users, and which number shows it best?",
       nudges: ["Pick the metric that moved the most, and note what it was before.", "Write it as 'Users expected X, but got Y, starting when Z happened.'"] };
     case "suspects": return {
-      say: `<p>Before opening a file, list two or three suspects. Strong engineers guess early and let evidence decide. For a <b>${esc(inc.area)}</b> incident, the usual suspects are:</p><ul>${(AREA_SUSPECTS[inc.area] || AREA_SUSPECTS.Backend).map(x => `<li>${esc(x)}</li>`).join("")}</ul><p>Also check what changed recently: deploys, config, data. Bugs usually arrive with a change.</p>`,
+      say: `<p>Before opening a file, list two or three suspects. Strong engineers guess early and let evidence decide. For a <b>${esc(inc.area)}</b> incident, some common causes are listed below.</p><p>Also check what changed recently: deploys, config, data. Bugs usually arrive with a change.</p>`,
       ask: "Name two or three suspects. For each, what log line, trace or test result would confirm it, or rule it out?",
       nudges: ["Read the logs for anything that changed just before the symptom started: a deploy, a config value, a data refresh.", "For each suspect, ask: if this were the cause, what else would I expect to see?"] };
     case "evidence": return {
-      say: `<p>Now test your suspects against the evidence. These are the signals worth reading closely:</p><ul>${ev.logs.map(l => `<li class="mono">${esc(l)}</li>`).join("")}${ev.span ? `<li>Slowest step in the trace: <span class="mono">${esc(ev.span)}</span></li>` : ""}</ul><p>Then run the tests. A failing test is a free reproduction: it tells you the input and what was expected.</p><div class="row"><button class="ide-run sm" data-coach="runtests">Run the tests</button><button class="ide-run alt sm" data-coach="opentests">Open the tests</button></div>`,
+      say: `<p>Now test your suspects against the evidence. These are the signals worth reading closely:</p><ul>${ev.logs.map(l => `<li class="mono">${esc(l)}</li>`).join("")}${ev.span ? `<li>The trace step to look at: <span class="mono">${esc(ev.span)}</span></li>` : ""}</ul><p>Then run the tests. A failing test is a free reproduction: it tells you the input and what was expected.</p><div class="row"><button class="ide-run sm" data-coach="runtests">Run the tests</button><button class="ide-run alt sm" data-coach="opentests">Open the tests</button></div>`,
       ask: "Which piece of evidence supports one suspect and rules out another? Why?",
       nudges: ["Ignore lines that are just noise (normal startup, healthy metrics). One or two lines matter.", "Read the failing test's assertion message: it names what the code returned versus what was expected."] };
     case "narrow": return {
@@ -1326,47 +1341,429 @@ function coachContent(inc, k) {
     default: return { say: "", ask: "", nudges: [] };
   }
 }
+// ================= Coach, part 1: "Understand the code" (free, orientation only) =================
+// HONESTY RULE: everything in this part is built only from inc.files, inc.tests and inc.owned (plus the
+// learner's own edits). It never reads inc.solution, inc.root, inc.fix, inc.hints or coachChanged(), so it
+// can be free in scored runs: it explains what the code does, never where it is wrong.
+const GLOSSARY = {
+  embedding: "A list of numbers that stands for the meaning of a piece of text. Texts with similar meaning get similar numbers.",
+  "cosine similarity": "A score from -1 to 1 for how close two embeddings point. Higher means more alike.",
+  "top-k": "Keep only the k best results, for example the 4 closest documents.",
+  chunk: "A small piece of a longer document. Long text is split into chunks before it is indexed.",
+  index: "A lookup structure that lets a database or search find rows quickly instead of reading everything.",
+  collscan: "MongoDB's word for reading every document in a collection because no index fits the query.",
+  "seq scan": "Postgres reading every row of a table because no index fits the query.",
+  "event loop": "The single thread that runs all async code. If one task blocks it, every request waits.",
+  async: "Code that can pause while it waits (for the network, a database) so other work runs meanwhile.",
+  await: "Pause this coroutine until the awaited thing finishes, letting the event loop run other tasks.",
+  coroutine: "A function defined with async def. Calling it gives an object you must await.",
+  idempotent: "Safe to run twice: doing it again has no extra effect.",
+  retry: "Trying a failed call again. Without limits and backoff, retries can make an outage worse.",
+  backoff: "Waiting longer between each retry so a struggling service gets room to recover.",
+  "retry-after": "An HTTP header in which a server says how many seconds to wait before trying again.",
+  token: "The unit a language model reads and writes, roughly three quarters of a word.",
+  "context window": "The most tokens a model can read in one request, prompt and history included.",
+  "prompt injection": "Text from a user or document that tries to override the system's instructions.",
+  "cache key": "The value used to look something up in a cache. If it leaves out something that matters, users get each other's data.",
+  ttl: "Time to live: how long a cached value is kept before it expires.",
+  "connection pool": "A fixed set of open database connections that requests borrow and return.",
+  "race condition": "A bug that appears only when two things happen at nearly the same time in an unlucky order.",
+  contextvar: "Python's per-request (per-task) variable. Each async task sees its own value.",
+  generator: "A function that yields values one at a time. It keeps running only while someone reads from it.",
+  reducer: "A rule for merging a new update into existing state, for example appending messages instead of replacing them.",
+  "recursion limit": "The most steps an agent graph may take before it gives up with an error.",
+  schema: "The agreed shape of data: which fields exist and what types they hold.",
+  p95: "The 95th percentile: 95% of requests are faster than this number.",
+  slo: "Service level objective: the target a team promises, like p95 under 4 s.",
+  hash: "A short fingerprint of some data. The same input always gives the same hash.",
+  setdefault: "dict.setdefault(key, value) returns the existing value for key, or stores and returns value if the key is missing.",
+  lock: "Something only one task can hold at a time, used to stop two tasks changing the same data at once.",
+  "partial index": "An index that only covers rows matching a condition, so queries outside that condition can't use it.",
+  pagination: "Returning results one page at a time, using page and size (or offset and limit).",
+  offset: "How many items to skip before the page starts.",
+  utc: "Coordinated Universal Time. Storing times in UTC is good, but a learner's 'today' depends on their own time zone.",
+  dedupe: "Removing duplicates, often with a key that says 'this exact job was already done'.",
+  "idempotency key": "A unique id sent with a request so the server can tell a retry from a new request.",
+  "rate limit": "A cap on how many calls are allowed per second or minute.",
+  "circuit breaker": "A switch that stops calling a failing service for a while so it can recover.",
+  mcp: "Model Context Protocol: a standard way to give a model tools it can call.",
+  "tool call": "When a model asks the program to run a named function with some arguments.",
+  llm: "Large language model, like the one behind a chat assistant.",
+  rag: "Retrieval-augmented generation: find relevant documents first, then ask the model to answer from them.",
+};
+function glossTerms() { return IDE.gloss || (IDE.gloss = Object.keys(GLOSSARY).sort((a, b) => b.length - a.length)); }
+function glossify(html) {   // wrap the first use of each glossary term (outside tags) in a tap-to-define chip
+  const used = new Set(), skip = [];   // never inside buttons, links, code or anything set in monospace
+  return String(html).replace(/(<[^>]+>)|([^<]+)/g, (all, tag, text) => {
+    if (tag) {
+      const m = tag.match(/^<(\/)?([a-z0-9]+)/i); if (!m || /\/>$/.test(tag)) return tag;
+      const name = m[2].toLowerCase();
+      if (m[1]) { if (skip.length && skip[skip.length - 1] === name) skip.pop(); }
+      else if (skip.length ? skip[skip.length - 1] === name : (/^(button|a|code|pre|textarea|select|option|kbd)$/.test(name) || /class="[^"]*\b(mono|coach-jump)\b/.test(tag))) skip.push(name);
+      return tag;
+    }
+    if (skip.length) return text;
+    let out = text;
+    for (const t of glossTerms()) {
+      if (used.has(t)) continue;
+      const re = new RegExp(`(^|[^\\w-])(${t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})(?![\\w-])`, "i");
+      if (re.test(out)) { used.add(t); out = out.replace(re, (m, pre, w) => `${pre}\u0001${t}\u0002${w}\u0003`); }
+    }
+    return out.replace(/\u0001([^\u0002]+)\u0002([^\u0003]+)\u0003/g, (m, t, w) => `<button type="button" class="gl" data-gl="${esc(t)}">${w}</button>`);
+  });
+}
+function glossBind(el) { $$(".gl", el).forEach(b => b.onclick = e => { e.stopPropagation(); const d = GLOSSARY[b.dataset.gl]; if (d) toast(`${b.textContent}: ${d}`, 7000); }); }
+
+function codeEnd(lines, start, indent) {   // last line of the block that starts at `start` (by indentation)
+  let end = start;
+  for (let i = start + 1; i < lines.length; i++) { const l = lines[i]; if (!l.trim()) continue; if (l.match(/^\s*/)[0].length <= indent) break; end = i; }
+  return end;
+}
+function codeDoc(lines, line) {   // first sentence of the docstring right under a def/class line (or at the top of a file)
+  let i = line < 0 ? 0 : line + 1; while (i < lines.length && !lines[i].trim()) i++;
+  const m = (lines[i] || "").match(/^\s*[rbuRBU]?("""|''')(.*)$/); if (!m) return "";
+  let txt = m[2]; if (!txt.includes(m[1])) { for (let j = i + 1; j < lines.length && j < i + 12; j++) { txt += " " + lines[j].trim(); if (lines[j].includes(m[1])) break; } }
+  txt = txt.split(m[1])[0].replace(/\s+/g, " ").trim();
+  const s = txt.match(/^.*?[.!?](\s|$)/); return (s ? s[0] : txt).trim().slice(0, 220);
+}
+function fileDoc(text) { return codeDoc(String(text).split("\n"), -1); }
+const PY_SKIP = new Set("if elif else for while return yield in not and or is None True False def class lambda with as try except finally raise assert import from pass break continue del global nonlocal print len range list dict set tuple str int float bool sum min max sorted enumerate zip map filter any all isinstance getattr setattr hasattr type round abs open super self cls await async".split(" "));
+function lineSays(code) {   // a plain-English reading of one line of Python, for people new to the language or the codebase
+  const s = String(code).replace(/#.*$/, "").trim(); let m;
+  if (!s) return "";
+  if ((m = s.match(/^(async\s+)?def\s+(\w+)\s*\((.*)\)/))) return `Defines ${m[1] ? "an async " : "a "}function ${m[2]}${m[3].trim() ? ` that takes ${m[3].replace(/\bself,?\s*/, "").trim() || "nothing"}` : " with no inputs"}.`;
+  if ((m = s.match(/^class\s+(\w+)(?:\((.*)\))?/))) return `Defines a class ${m[1]}${m[2] ? `, built on ${m[2]}` : ""}.`;
+  if ((m = s.match(/^from\s+([\w.]+)\s+import\s+(.+)/))) return `Brings ${m[2]} in from the ${m[1]} module.`;
+  if ((m = s.match(/^import\s+(.+)/))) return `Loads the ${m[1]} module.`;
+  if ((m = s.match(/^return\s*(.*)/))) return m[1] ? `Sends back ${m[1].slice(0, 80)} to whoever called this.` : "Stops here and sends back nothing (None).";
+  if ((m = s.match(/^yield\s*(.*)/))) return `Hands out ${m[1].slice(0, 60) || "a value"} to the reader, then pauses until the next one is asked for.`;
+  if ((m = s.match(/^raise\s+(.*)/))) return `Stops with an error: ${m[1].slice(0, 80)}.`;
+  if ((m = s.match(/^assert\s+(.*?)(?:,\s*f?["'](.*)["'])?$/))) return `Checks that ${m[1].slice(0, 90)} is true${m[2] ? `; if not, fails with "${m[2].slice(0, 60)}"` : ""}.`;
+  if ((m = s.match(/^(async\s+)?for\s+(.+?)\s+in\s+(.+):$/))) return `Goes through each item of ${m[3].slice(0, 60)}, calling it ${m[2]} each time.`;
+  if ((m = s.match(/^while\s+(.+):$/))) return `Keeps repeating while ${m[1].slice(0, 70)} is true.`;
+  if ((m = s.match(/^if\s+(.+):$/))) return `Runs the next block only when ${m[1].slice(0, 80)}.`;
+  if ((m = s.match(/^elif\s+(.+):$/))) return `Otherwise, if ${m[1].slice(0, 80)}, runs the next block.`;
+  if (s === "else:") return "Otherwise, runs this block.";
+  if (s === "try:") return "Tries the next block; errors are handled by the except below.";
+  if ((m = s.match(/^except\s*(.*):$/))) return m[1] ? `If ${m[1]} happened in the try block, runs this instead.` : "If anything went wrong in the try block, runs this instead.";
+  if ((m = s.match(/^(async\s+)?with\s+(.+?)(?:\s+as\s+(\w+))?:$/))) return `Opens ${m[2].slice(0, 60)}${m[3] ? ` as ${m[3]}` : ""} for the next block and closes it afterwards, even on errors.`;
+  if ((m = s.match(/^@(\w[\w.]*)(\(.*\))?$/))) return `A decorator: ${m[1]} wraps the function below to change how it runs or registers it.`;
+  if ((m = s.match(/^(\w[\w.]*)\s*(\+|-|\*|\/)=\s*(.+)/))) return `${m[2] === "+" ? "Adds" : m[2] === "-" ? "Subtracts" : m[2] === "*" ? "Multiplies by" : "Divides by"} ${m[3].slice(0, 60)} ${m[2] === "+" ? "to" : m[2] === "-" ? "from" : ""} ${m[1]}.`.replace(/\s+\./, ".");
+  if ((m = s.match(/^([\w.\[\]"', ]+?)\s*(?::\s*[\w\[\], .]+)?\s*=(?!=)\s*(await\s+)?(.+)/))) return `Stores ${m[2] ? "the awaited result of " : ""}${m[3].slice(0, 70)} in ${m[1].trim()}.`;
+  if ((m = s.match(/^await\s+(.+)/))) return `Waits for ${m[1].slice(0, 70)} to finish; other requests can run meanwhile.`;
+  if ((m = s.match(/^([\w.]+)\((.*)\)$/))) return `Calls ${m[1]}${m[2] ? ` with ${m[2].slice(0, 60)}` : ""}.`;
+  return "";
+}
+function stopLabel(s) { return s.name === "__init__" && s.parent ? s.parent + "()" : s.name + "()"; }
+function tourSym(inc, st, file, line) { return ideSymbols(inc, st).find(s => s.file === file && s.line === line); }
+function tourTests(inc, st) { return ideSymbols(inc, st).filter(s => s.file === FILE_TESTS && /^test_/.test(s.name) && !s.parent); }
+function tourBuild(inc, st, testName) {   // depth-first walk from a visible test through the functions it reaches
+  const syms = ideSymbols(inc, st), tests = tourTests(inc, st);
+  const root = tests.find(t => t.name === testName) || tests[0]; if (!root) return [];
+  const stops = [], seen = new Set(), files = Object.keys(inc.files);
+  const visit = (sym, from, depth) => {
+    const key = sym.file + ":" + sym.line; if (seen.has(key) || stops.length >= 10) return; seen.add(key);
+    const lines = String(ideText(inc, st, sym.file)).split("\n"), end = Math.min(codeEnd(lines, sym.line, sym.indent), sym.line + 60);
+    const stop = { file: sym.file, line: sym.line, end, name: sym.name, parent: sym.parent, kind: sym.kind, from, calls: [] };
+    stops.push(stop);
+    const found = [];
+    for (let k = sym.line + 1; k <= end; k++) {
+      const code = lines[k].replace(/#.*$/, "").replace(/(["'])(?:\\.|(?!\1).)*\1/g, '""');
+      if (/^\s*(async\s+)?def\s/.test(code)) continue;
+      const lineFound = [];
+      for (const m of code.matchAll(/(?:\b([A-Za-z_]\w*)\s*\.\s*)?\b([A-Za-z_]\w*)\b(\s*\()?/g)) {
+        const word = m[2], qual = m[1] || null, call = !!m[3];
+        if (PY_SKIP.has(word) || /^__/.test(word)) continue;
+        if (!call && (qual || !syms.some(s => s.name === word && s.kind === "function" && files.includes(s.file)))) continue;
+        const d = ideDefinition(inc, st, word, qual, sym.file, k);
+        if (!d || d.kind === undefined || d.kind === "variable" || d.file === FILE_SCRATCH) continue;
+        if (d.file === FILE_TESTS && /^test_/.test(d.name)) continue;
+        let target = d;
+        if (d.kind === "class") { const init = syms.find(s => s.file === d.file && s.parent === d.name && s.name === "__init__"); if (init) target = init; }
+        let close = m.index;   // inner calls run first: order calls on a line by where their argument list closes
+        if (call) { let dpt = 0; for (let q = m.index + m[0].length - 1; q < code.length; q++) { if (code[q] === "(") dpt++; else if (code[q] === ")" && --dpt === 0) { close = q; break; } } }
+        lineFound.push({ target, close });
+      }
+      for (const { target } of lineFound.sort((x, y) => x.close - y.close)) { const tk = target.file + ":" + target.line; if (!found.some(x => x.file + ":" + x.line === tk) && tk !== key) found.push(target); }
+    }
+    stop.calls = found.map(f => f.parent && f.name === "__init__" ? f.parent : f.name);
+    if (depth < 5) for (const f of found) visit(f, sym.name === "__init__" && sym.parent ? sym.parent : sym.name, depth + 1);
+  };
+  visit(root, null, 0);
+  return stops;
+}
+function tourStopInfo(inc, st, stop) {
+  const lines = String(ideText(inc, st, stop.file)).split("\n"), body = lines.slice(stop.line, stop.end + 1);
+  const sig = lines[stop.line].trim().replace(/:\s*$/, "");
+  const doc = codeDoc(lines, stop.line);
+  const ret = body.slice(1).map(l => l.match(/^\s*return\s+(.+)/)).find(Boolean);
+  const own = stop.file === FILE_TESTS ? "test" : isOwned(inc, stop.file) ? "yours" : "platform";
+  const name = (stop.parent && stop.name !== "__init__" ? stop.parent + "." : "") + (stop.name === "__init__" ? stop.parent + "(…) setup" : stop.name + "()");
+  const isTest = stop.file === FILE_TESTS && /^test_/.test(stop.name);
+  const asserts = isTest ? body.filter(l => /^\s*assert\s/.test(l)).map(l => lineSays(l)).filter(Boolean).slice(0, 3) : [];
+  const args = (sig.match(/\((.*)\)/) || [, ""])[1].replace(/\bself,?\s*/, "").trim();
+  const what = doc || (isTest ? "" : `A ${stop.kind === "method" ? "method" : "function"} that takes ${args || "nothing"}${ret ? ` and returns ${ret[1].slice(0, 60)}` : ""}.`);
+  const steps = []; let inDoc = false, seenCode = false;
+  body.slice(1).forEach((l, k) => {
+    const t = l.trim(); if (!t) return;
+    if (inDoc) { if (/"""|\'\'\'/.test(t)) inDoc = false; return; }
+    if (!seenCode && /^[rbuRBU]?("""|\'\'\')/.test(t)) { if ((t.match(/"""|\'\'\'/g) || []).length < 2) inDoc = true; return; }
+    seenCode = true; const say = lineSays(l); if (say) steps.push({ n: stop.line + 2 + k, code: t, say });
+  });
+  return { sig, doc, what, ret: ret ? ret[1].slice(0, 90) : "", own, name, isTest, asserts, steps };
+}
+function tourHighlight(file, from, to) {
+  if (IDE.hl) { try { IDE.hl.clear(); } catch {} IDE.hl = null; }
+  if (cm && ideCtx()?.st.file === file) {
+    IDE.hl = cm.markText({ line: from, ch: 0 }, { line: to + 1, ch: 0 }, { className: "coach-hl", inclusiveLeft: true });
+    setTimeout(() => { if (!cm) return; const h = cm.getScrollInfo().clientHeight; cm.scrollIntoView({ line: from, ch: 0 }, Math.max(40, h / 4)); }, 60);
+  } else {
+    const t = $("#fb"); if (!t) return; const ls = t.value.split("\n"); let a = 0; for (let i = 0; i < from; i++) a += ls[i].length + 1; let b = a; for (let i = from; i <= to && i < ls.length; i++) b += ls[i].length + 1;
+    try { t.setSelectionRange(a, b - 1); t.scrollTop = Math.max(0, from * 21 - 40); } catch {}
+  }
+}
+function tourGo(i) {
+  const c = ideCtx(); if (!c) return; const { inc, st } = c; const tr = st.tour; if (!tr || !tr.stops.length) return;
+  tr.i = Math.max(0, Math.min(tr.stops.length - 1, i)); saveRun();
+  const s = tr.stops[tr.i];
+  if (st.file !== s.file) ideOpen(s.file, { line: s.line, ch: 0 }, { peek: `Tour ${tr.i + 1} of ${tr.stops.length}: ${stopLabel(s)}` }); else if (ideCoachOverlay()) coachPeek(`Tour ${tr.i + 1} of ${tr.stops.length}: ${stopLabel(s)}`);
+  setTimeout(() => tourHighlight(s.file, s.line, s.end), 80);
+  ideRenderCoach();
+}
+function testAsScript(inc, testName) {   // the visible test as a script: each assert prints its check instead of failing
+  const src = String(inc.tests).split("\n").map(l => { const m = l.match(/^(\s*)assert\s+(.*?)(?:,\s*(f?["'].*))?$/); return m ? `${m[1]}print(${JSON.stringify("check: " + m[2].trim().slice(0, 70))}, "->", bool(${m[2]}))` : l; }).join("\n");
+  const isAsync = new RegExp(`async\\s+def\\s+${testName}\\b`).test(inc.tests);
+  return `# The visible test ${testName}, turned into a script so you can watch it run.\n# Asserts print "-> True/False" instead of stopping. Add print() lines anywhere.\n${src}\n\n${isAsync ? `import asyncio\nasyncio.run(${testName}())` : `${testName}()`}\nprint("done")\n`;
+}
+function coachLearnHTML(inc, st) {
+  const tests = tourTests(inc, st), tr = st.tour;
+  let tour;
+  if (!tr) {
+    tour = `<p>I'll start at the visible test and follow the code it calls, one function at a time, highlighting each one in the editor.</p>
+      ${tests.length > 1 ? `<label class="small">Start from<select class="coach-sel" id="tourtest">${tests.map(t => `<option value="${esc(t.name)}">${esc(t.name)}</option>`).join("")}</select></label>` : ""}
+      <button class="ide-run" data-coach="tour">Walk me through the code</button>`;
+  } else {
+    const s = tr.stops[tr.i] || tr.stops[0], info = tourStopInfo(inc, st, s);
+    tour = `<div class="tour-bar" aria-label="Tour progress">${tr.stops.map((x, i) => `<button class="tour-dot${i === tr.i ? " on" : i < tr.i ? " done" : ""}" data-tour="${i}" aria-label="Stop ${i + 1}: ${esc(stopLabel(x))}"></button>`).join("")}</div>
+      <div class="tour-card">
+        <div class="tour-h"><span class="tour-n">${tr.i + 1}/${tr.stops.length}</span><b class="mono">${esc(stopLabel(s))}</b><span class="tour-badge ${info.own}">${info.own === "yours" ? "your code" : info.own === "platform" ? "platform, read only" : "test"}</span></div>
+        <div class="ide-sub tour-where">${esc(ideLabel(s.file))}, lines ${s.line + 1} to ${s.end + 1}${s.from ? ` · called by ${esc(s.from)}()` : ""}</div>
+        ${info.isTest ? `<p>This is the visible test. It sets things up, calls the service the way production would, and checks the result.</p>${info.asserts.length ? `<ul>${info.asserts.map(a => `<li>${glossify(esc(a))}</li>`).join("")}</ul>` : ""}` : `<p>${glossify(esc(info.what))}</p>`}
+        ${s.calls.length ? `<p class="small"><b>It calls:</b> ${s.calls.map(n => `<span class="mono">${esc(n)}()</span>`).join(", ")}${tr.stops[tr.i + 1] ? `. Next we follow ${esc(stopLabel(tr.stops[tr.i + 1]))}.` : "."}</p>` : `<p class="small">It doesn't call anything else in this service, so this is as deep as the path goes.</p>`}
+        ${info.ret && !info.isTest ? `<p class="small"><b>It gives back:</b> <span class="mono">${esc(info.ret)}</span></p>` : ""}
+        ${info.steps.length && !info.isTest ? `<details class="tour-lines"${info.doc ? "" : " open"}><summary>Read it line by line</summary><ul class="exp-lines">${info.steps.slice(0, 10).map(x => `<li><span class="mono exp-code">${x.n}  ${esc(x.code.slice(0, 80))}</span><span>${esc(x.say)}</span></li>`).join("")}</ul></details>` : ""}
+        ${info.own === "platform" ? `<p class="ide-hint">You can't change platform files. Read them to learn what your code receives and what it must return.</p>` : ""}
+        <div class="row tour-nav"><button class="ide-run alt sm" data-tour="${tr.i - 1}"${tr.i ? "" : " disabled"}>Back</button>${tr.i < tr.stops.length - 1 ? `<button class="ide-run sm" data-tour="${tr.i + 1}">Next: ${esc(stopLabel(tr.stops[tr.i + 1]))}</button>` : `<button class="ide-run sm" data-coach="tourend">Finish the tour</button>`}${AI.sample ? `<button class="ide-run alt sm" data-coach="explainstop">Explain in plain words</button>` : ""}</div>
+        <div id="tourai"></div>
+      </div>
+      <div class="row"><button class="ide-run alt sm" data-coach="tryit">Run this test step by step in scratch</button><button class="ib sm" data-coach="tourreset" title="Start the tour again">Restart</button></div>`;
+  }
+  const owned = Object.keys(inc.files).filter(f => isOwned(inc, f)), plat = Object.keys(inc.files).filter(f => !isOwned(inc, f));
+  const order = [...new Set([...(tr ? tr.stops.map(s => s.file).filter(f => f !== FILE_TESTS) : []), ...(inc.open ? [inc.open] : []), ...owned, ...plat])];
+  const syms = ideSymbols(inc, st);
+  const row = f => {
+    const text = ideText(inc, st, f), lines = String(text).split("\n"), doc = fileDoc(text);
+    const fs = syms.filter(s => s.file === f && s.kind !== "variable" && (s.indent === 0 || s.kind === "method"));
+    const usedBy = Object.keys(inc.files).filter(g => g !== f && Object.values(ideImports(ideText(inc, st, g))).some(q => q.mod.split(".").pop() + ".py" === f));
+    return `<details class="map-f"><summary><span class="ide-fi">py</span><span class="mono">${esc(f)}</span><span class="tour-badge ${isOwned(inc, f) ? "yours" : "platform"}">${isOwned(inc, f) ? "yours" : "platform"}</span>${f === inc.open ? `<span class="tour-badge start">start here</span>` : ""}<span class="map-doc">${esc(doc || "No description in the file.")}</span></summary>
+      ${usedBy.length ? `<p class="small">Used by ${usedBy.map(g => `<span class="mono">${esc(g)}</span>`).join(", ")}</p>` : ""}
+      ${fs.map(s => `<button class="map-sym" data-f="${esc(f)}" data-l="${s.line}"><span class="ide-kind k-${s.kind}">${s.kind === "class" ? "C" : s.kind === "method" ? "m" : "ƒ"}</span><span class="mono">${esc((s.parent ? s.parent + "." : "") + s.name)}</span><span class="map-doc">${esc(codeDoc(lines, s.line))}</span></button>`).join("") || `<p class="ide-hint">Only settings and constants.</p>`}
+    </details>`;
+  };
+  const exp = IDE.explain && IDE.explain.key === st.file ? IDE.explain : null;
+  return `<p class="coach-lead">Start here. Learn what this code does before you hunt for the bug. Nothing on this tab costs points.</p>
+    <section class="coach-sec"><h4>1. Walk me through a request</h4>${tour}</section>
+    <section class="coach-sec"><h4>2. Explain the code at my cursor</h4>
+      <p class="small">Put the cursor on a line or select a few lines, then tap Explain${ideMobile() ? "" : " or press Alt-E"}.</p>
+      <button class="ide-run alt sm" data-coach="explainhere">Explain this line</button>
+      <div id="coachexp">${exp ? exp.html : ""}</div></section>
+    ${AI.sample ? `<section class="coach-sec"><h4>3. Ask about the code</h4>
+      <div class="coach-ask-row"><input id="coachq" placeholder="e.g. What does rebuild() return?" aria-label="Ask a question about the code" autocomplete="off"><button class="ide-run sm" data-coach="ask">Ask</button></div>
+      <div id="coachqa">${(st.askLog || []).slice(-3).reverse().map(x => `<div class="coach-qa"><p class="coach-q2">${esc(x.q)}</p><p>${glossify(esc(x.a))}</p></div>`).join("")}</div>
+      <p class="ide-hint">${coachScored() ? "In a scored run I describe what the code does, but I won't say where the bug is." : "Ask anything: what a function does, why it's written this way, what a term means."}</p></section>` : ""}
+    <section class="coach-sec"><h4>${AI.sample ? "4" : "3"}. Map of the files</h4><p class="small">Tap a file to see what's in it, then a function to jump there.</p>${order.map(row).join("")}</section>
+    <section class="coach-sec"><p class="small">Ready? The <b>Find the bug</b> tab walks you through the seven steps engineers use to debug, one at a time.</p><button class="ide-run sm" data-ctab="bug">Go to Find the bug</button></section>`;
+}
+function explainHere() {
+  const c = ideCtx(); if (!c) return; const { inc, st } = c;
+  let from, to, sel = "";
+  if (cm) { const a = cm.getCursor("from"), b = cm.getCursor("to"); from = a.line; to = b.line; sel = cm.getSelection(); }
+  else { const t = $("#fb"); if (!t) return; from = t.value.slice(0, t.selectionStart).split("\n").length - 1; to = t.value.slice(0, t.selectionEnd).split("\n").length - 1; sel = t.value.slice(t.selectionStart, t.selectionEnd); }
+  const lines = String(ideText(inc, st, st.file)).split("\n"); to = Math.min(to, from + 39);
+  const chunk = lines.slice(from, to + 1);
+  const crumbs = ideCrumbs(inc, st, st.file, from), inFn = crumbs.length ? crumbs.join(".") + "()" : "the top of the file";
+  const encl = crumbs.length ? ideSymbols(inc, st).filter(s => s.file === st.file && s.name === crumbs[crumbs.length - 1] && s.line <= from).pop() : null;
+  const enclDoc = encl ? codeDoc(lines, encl.line) : fileDoc(lines.join("\n"));
+  const { word, qual } = cm && !sel.includes("\n") ? ideWordAt() : {};
+  const d = word && !PY_SKIP.has(word) ? ideDefinition(inc, st, word, qual, st.file, from) : null;
+  const dl = d && d.kind ? String(ideText(inc, st, d.file)).split("\n") : null;
+  const uses = word && word.length > 2 ? ideSearch(inc, st, word, { word: true, cs: true }).length : 0;
+  const gl = word && (GLOSSARY[word.toLowerCase()] ? word.toLowerCase() : null);
+  const says = chunk.map((l, i) => ({ n: from + i + 1, code: l, say: lineSays(l) })).filter(x => x.code.trim());
+  const html = `<div class="coach-exp"><p class="ide-sub" style="margin:0;padding:0">${esc(ideLabel(st.file))}, ${from === to ? `line ${from + 1}` : `lines ${from + 1} to ${to + 1}`}, inside <span class="mono">${esc(inFn)}</span></p>
+    ${enclDoc ? `<p><b>${crumbs.length ? "That function" : "This file"}:</b> ${glossify(esc(enclDoc))}</p>` : ""}
+    <ul class="exp-lines">${says.slice(0, 12).map(x => `<li><span class="mono exp-code">${esc(x.code.trim().slice(0, 80))}</span>${x.say ? `<span>${esc(x.say)}</span>` : ""}</li>`).join("")}</ul>
+    ${d && d.kind && dl ? `<p><b class="mono">${esc(word)}</b> is defined in <button class="coach-jump" data-f="${esc(d.file)}" data-l="${d.line}">${esc(ideLabel(d.file))}:${d.line + 1}</button>${isOwned(inc, d.file) || d.file === FILE_TESTS ? "" : " (platform)"}${codeDoc(dl, d.line) ? `: ${glossify(esc(codeDoc(dl, d.line)))}` : "."}${uses > 1 ? ` It appears ${uses} times in this service.` : ""}</p>` : word && !d && !PY_SKIP.has(word) && /^[a-z_]\w*$/i.test(word) && qual ? `<p><b class="mono">${esc(qual + "." + word)}</b> comes from a library, not this service.</p>` : ""}
+    ${gl ? `<p><b>${esc(word)}:</b> ${esc(GLOSSARY[gl])}</p>` : ""}
+    <div id="coachexpai">${AI.sample ? `<button class="ide-run alt sm" data-coach="explainai">Explain it in plain words</button>` : ""}</div></div>`;
+  IDE.explain = { key: st.file, html, from, to, text: chunk.join("\n"), fn: inFn };
+  if (!st.coachOpen) { st.coachOpen = true; $("#ide")?.classList.add("coach-open"); }
+  st.coachTab = "learn"; saveRun(); IDE.peek = null; ideRenderCoach();
+  setTimeout(() => $("#coachexp")?.scrollIntoView?.({ block: "nearest" }), 30);
+}
+const DESCRIBE_ONLY = `Describe what the code does and how the pieces connect, in plain words for someone new to the codebase. Do not judge whether it is correct, do not point out bugs or suspicious lines, and do not suggest changes.`;
+function scrubHint(text) { return coachScored() ? String(text).split(/(?<=[.!?])\s+/).filter(s => !/\b(bug|bugs|buggy|wrong|incorrect|should|instead|fix|fixes|mistake|missing|forgot|forgets|broken|flaw|issue|problem|error-prone|suspicious|mismatch|mismatched|inconsistent|differs|bypass)\b/i.test(s)).join(" ") : String(text); }
+async function coachAI(kind, btn) {
+  const c = ideCtx(); if (!c || !AI.sample) return; const { inc, st } = c; const co = coachState(st);
+  const scored = coachScored();
+  const unlocked = !scored && co.stage >= 4 ? `\nWHAT THE LEARNER HAS ALREADY UNLOCKED: root cause: ${inc.root}${co.stage >= 5 ? ` Fix approach: ${inc.fix}` : ""}` : "";
+  const rule = scored || co.stage < 4 ? DESCRIBE_ONLY : "Teach clearly. You may discuss the root cause the learner has already unlocked.";
+  if (btn) { btn.disabled = true; btn.innerHTML = `<span class="busy"></span> Thinking`; }
+  try {
+    if (kind === "explainai") {
+      const ex = IDE.explain; if (!ex) return;
+      const t = await askText(`You are a friendly senior engineer explaining code to a learner. ${rule}
+FILE: ${ideLabel(st.file)} (${fileDoc(ideText(inc, st, st.file)) || "no description"})
+INSIDE: ${ex.fn}
+CODE:\n${ex.text.slice(0, 3000)}
+Reply in 3 to 5 short sentences, plain words first, then any technical term in brackets. No markdown.`);
+      const el = $("#coachexpai"); if (el) { el.innerHTML = `<p class="coach-aiexp">${glossify(esc(scrubHint(t).slice(0, 900)))}</p>`; glossBind(el); }
+      if (IDE.explain) IDE.explain.html = $("#coachexp")?.innerHTML || IDE.explain.html;
+    } else if (kind === "explainstop") {
+      const s = st.tour.stops[st.tour.i]; const lines = String(ideText(inc, st, s.file)).split("\n");
+      const t = await askText(`You are a friendly senior engineer giving a learner a guided tour of a codebase, one function at a time. ${rule}
+This stop: ${stopLabel(s)} in ${ideLabel(s.file)}${s.from ? `, called by ${s.from}()` : ""}. It calls: ${s.calls.join(", ") || "nothing else in the service"}.
+CODE:\n${lines.slice(s.line, s.end + 1).join("\n").slice(0, 3000)}
+In 3 to 5 short sentences: what this function is for, what goes in, what comes out, and how it fits the request path. Plain words. No markdown.`);
+      const el = $("#tourai"); if (el) { el.innerHTML = `<p class="coach-aiexp">${glossify(esc(scrubHint(t).slice(0, 900)))}</p>`; glossBind(el); }
+    } else if (kind === "ask") {
+      const q = ($("#coachq")?.value || "").trim(); if (q.length < 3) { toast("Type a question first."); return; }
+      const files = Object.keys(inc.files).map(f => `### ${f}\n${ideText(inc, st, f)}`).join("\n\n").slice(0, 9000);
+      const t = await askText(`You are a friendly senior engineer answering a learner's question about a small Python service. ${rule}${unlocked}
+The learner is looking at ${ideLabel(st.file)}.
+SERVICE CODE:\n${files}
+VISIBLE TEST:\n${String(inc.tests).slice(0, 2000)}
+THE LEARNER'S QUESTION: ${cand(q.slice(0, 500))}
+${CAND_RULE()}
+Answer in at most 5 short sentences of plain words. Name files and functions so they can find them. No markdown.`);
+      (st.askLog = st.askLog || []).push({ q: q.slice(0, 300), a: scrubHint(t).slice(0, 1200) || "I can't answer that in a scored run without pointing at the bug. Try the Find the bug steps." });
+      st.askLog = st.askLog.slice(-6); saveRun(); ideRenderCoach();
+    }
+  } catch { toast("I couldn't reach the AI just now. The map, tour and line explanations still work."); if (btn) { btn.disabled = false; btn.textContent = "Try again"; } }
+}
+function coachPeek(label) { IDE.peek = label; $("#ide")?.classList.add("coach-peek"); const b = $("#coachpeek"); if (b) b.querySelector("span").textContent = label; }
+function coachUnpeek() { IDE.peek = null; $("#ide")?.classList.remove("coach-peek"); }
+
+// ================= Coach, part 2: "Find the bug", one step at a time =================
+const COACH_GOOD = {
+  symptom: ["who is affected and what they see", "since when (a deploy, a refresh, a time of day)", "the one number that proves it, with its normal value"],
+  suspects: ["two or three different possible causes", "for each one, the log line, trace step or test result that would confirm it"],
+  evidence: ["one specific log line, trace step or failing test", "which suspect it supports, and which it rules out"],
+  narrow: ["the file and function", "what that code assumes about its input", "what you would print to prove the wrong value"],
+  why: ["a chain from cause to what users saw: because A, B happens, so C", "why it only started now"],
+  fix: ["the exact change, kept small", "the test that proves it", "a production signal or alert that would catch it next time"],
+};
+const SUSPECT_PAD = ["a recent deploy or config change", "input data that changed shape or size", "a dependency (database, model, API) behaving differently", "a limit or timeout set too low or too high", "two requests sharing something they shouldn't"];
+function coachSuspects(inc) {   // padded and shuffled per area, so the first item is never a free tell
+  const base = [...new Set([...(AREA_SUSPECTS[inc.area] || AREA_SUSPECTS.Backend), ...SUSPECT_PAD])].slice(0, 7);
+  let h = 7; for (const ch of String(inc.area)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  for (let i = base.length - 1; i > 0; i--) { h = (h * 1103515245 + 12345) >>> 0; const j = h % (i + 1); [base[i], base[j]] = [base[j], base[i]]; }
+  return base;
+}
+function coachFailing(st) {
+  const lo = st.lastOut; if (!lo) return null;
+  if (lo.error) return { title: lo.title || "Your code didn't run", msg: String(lo.error).split("\n").filter(Boolean).slice(-1)[0] };
+  const r = (lo.results || []).find(x => !x.pass); return r ? { title: r.doc || r.name, msg: String(r.msg || "").split("\n")[0].slice(0, 220) } : { title: "All visible tests pass", msg: "" };
+}
+function coachBugHTML(inc, st, co, scored) {
+  if (co.stage < 0) return `<div class="coach"><p class="coach-lead">Engineers debug in the same order every time. I'll take you through it one step at a time, and each step asks you one small question.</p>
+    <ol class="coach-steps">${COACH_STEPS.map(s => `<li>${esc(s.t)}${scored && s.cost ? ` <span class="ide-sub">−${s.cost}</span>` : ""}</li>`).join("")}</ol>
+    ${scored ? `<p class="ide-hint">This is a scored run. Steps 3 to 7 cost the points shown (you pay for the deepest step you open, and hints count toward the same total). Seeing the full fix caps this incident at 20 and marks it as practice. The Understand the code tab stays free.</p>` : `<p class="ide-hint">Free in drills. Writing your answer at each step is optional, but it's how the thinking sticks.</p>`}
+    <button class="ide-run" data-coach="start">Start step 1</button></div>`;
+  const i = co.stage, s = COACH_STEPS[i], next = COACH_STEPS[i + 1];
+  const prog = `<div class="coach-prog"><div class="coach-prog-t">Step ${i + 1} of ${COACH_STEPS.length}<b>${esc(s.t)}</b></div><div class="coach-dots">${COACH_STEPS.map((x, j) => `<span class="coach-dot${j < i ? " done" : j === i ? " on" : ""}" title="${esc(x.t)}"></span>`).join("")}</div></div>`;
+  const prev = i > 0 ? `<details class="coach-prev"><summary>Your earlier steps</summary>${COACH_STEPS.slice(0, i).map(x => `<p><b>${esc(x.t)}:</b> ${co.notes[x.k] ? esc(co.notes[x.k]) : `<span class="ide-hint" style="padding:0">skipped</span>`}</p>`).join("")}</details>` : "";
+  let card;
+  if (s.k === "reveal") card = `<section class="coach-card open"><div id="coachreveal">${coachRevealHTML(inc, st)}</div></section>`;
+  else {
+    const ct = coachContent(inc, s.k), fb = co.fb[s.k] || [], nn = co.nudges[s.k] || 0;
+    let todo = "";
+    if (s.k === "symptom") todo = `<p class="small">Tap a number to start your sentence:</p><div class="coach-chips">${inc.metrics.map((m, j) => `<button class="coach-chip" data-chip="${j}">${esc(m.k)}: ${esc(m.v)}</button>`).join("")}</div>`;
+    if (s.k === "suspects") { const sus = coachSuspects(inc); todo = `<p class="small">Tick the two or three that fit what you've read so far:</p><div class="coach-sus">${sus.map((x, j) => `<label><input type="checkbox" data-sus="${j}"${(co.sus || []).includes(x) ? " checked" : ""}> ${glossify(esc(x))}</label>`).join("")}</div>`; }
+    if (s.k === "evidence" || s.k === "fix") { const f = coachFailing(st); todo = `<div class="coach-todo"><button class="ide-run sm" data-coach="runtests">Run the tests</button>${f ? `<p class="small"><b>${f.msg ? "Failing:" : ""}</b> ${esc(f.title)}${f.msg ? `<br><span class="mono">${esc(f.msg)}</span>` : ""}</p>` : `<p class="small">A failing test is a free reproduction: it shows the input and what was expected.</p>`}</div>`; }
+    if (s.k === "narrow") todo = `<div class="coach-todo"><button class="ide-run sm" data-coach="tryit">Reproduce it in scratch</button><p class="small">This turns the visible test into a script that prints each check, so you can add print() lines and watch the values.</p></div>`;
+    card = `<section class="coach-card open" data-s="${s.k}">
+      <div class="coach-say">${glossify(ct.say)}</div>${todo}
+      <p class="coach-ask"><span>Your turn</span>${esc(ct.ask)}</p>
+      <textarea class="coach-in" data-in="${s.k}" placeholder="Write a sentence or two…" rows="3" spellcheck="true">${esc(co.notes[s.k] || "")}</textarea>
+      <details class="coach-good"><summary>What a good answer includes</summary><ul>${(COACH_GOOD[s.k] || []).map(x => `<li>${esc(x)}</li>`).join("")}</ul></details>
+      ${ct.nudges.slice(0, nn).filter(Boolean).map(x => `<p class="coach-nudge">${glossify(esc(x))}</p>`).join("")}
+      ${fb.map(x => `<div class="coach-fb"><b>Coach:</b> ${esc(x.feedback)}${x.question ? `<p class="coach-ask">${esc(x.question)}</p>` : ""}</div>`).join("")}
+      <div class="row">${AI.sample ? `<button class="ide-run alt sm" data-coach="check">Check my thinking</button>` : ""}${nn < ct.nudges.filter(Boolean).length ? `<button class="ide-run alt sm" data-coach="nudge">Give me a nudge</button>` : ""}</div>
+    </section>`;
+  }
+  const nextBtn = next ? `<button class="ide-run coach-next" data-coach="next">Next: ${esc(next.t)}${scored && next.cost > coachCost(st) && next.cost > HINT_COST[st.hints] ? ` (−${next.cost - Math.max(coachCost(st), HINT_COST[st.hints])} more)` : ""}</button>` : `<p class="ide-hint">That's all seven steps. Next time, try them on a new incident without the coach. Interviewers listen for this order of thinking.</p>`;
+  return `<div class="coach">${prog}${prev}${card}<div class="coach-foot">${i > 0 ? `<button class="ide-run alt sm" data-coach="back">Back</button>` : ""}${nextBtn}</div></div>`;
+}
 function coachRender(el) {
   const c = ideCtx(); if (!c) return; const { inc, st } = c; const co = coachState(st);
-  const scored = coachScored();
-  const head = `<div class="ide-sh">Coach<span class="ide-sub">${scored ? "costs points in this run" : "free in drills"}</span><span class="ide-grow"></span><button class="ib sm" data-act="closeside" aria-label="Close coach">${ideIcon("close")}</button></div>`;
-  if (co.stage < 0) {
-    el.innerHTML = head + `<div class="coach"><p>The coach won't just hand you the fix. It walks you through how an experienced engineer finds it, one step at a time, and asks you to think at each step.</p>
-      <ol class="coach-steps">${COACH_STEPS.map(s => `<li>${esc(s.t)}${scored && s.cost ? ` <span class="ide-sub">−${s.cost}</span>` : ""}</li>`).join("")}</ol>
-      ${scored ? `<p class="ide-hint">This is a scored run. Steps cost the points shown (you pay for the deepest step you open, not each one, and hints count toward the same total). Seeing the full fix caps this incident at 20 and marks it as practice.</p>` : ""}
-      <button class="ide-run" data-coach="start">Start with step 1</button></div>`;
-  } else {
-    const steps = COACH_STEPS.slice(0, co.stage + 1).map((s, i) => {
-      if (s.k === "reveal") return `<section class="coach-card open"><h4><span class="coach-n">${i + 1}</span>${esc(s.t)}</h4><div id="coachreveal">${coachRevealHTML(inc, st)}</div></section>`;
-      const ct = coachContent(inc, s.k), fb = co.fb[s.k] || [], nn = co.nudges[s.k] || 0, cur = i === co.stage;
-      return `<section class="coach-card${cur ? " open" : ""}" data-s="${s.k}"><h4><span class="coach-n">${i + 1}</span>${esc(s.t)}</h4>
-        ${cur ? `${ct.say}<p class="coach-ask">${esc(ct.ask)}</p>
-          <textarea class="coach-in" data-in="${s.k}" placeholder="Your thinking…" rows="3" spellcheck="true">${esc(co.notes[s.k] || "")}</textarea>
-          ${ct.nudges.slice(0, nn).filter(Boolean).map(x => `<p class="coach-nudge">${esc(x)}</p>`).join("")}
-          ${fb.map(x => `<div class="coach-fb"><b>Coach:</b> ${esc(x.feedback)}${x.question ? `<p class="coach-ask">${esc(x.question)}</p>` : ""}</div>`).join("")}
-          <div class="row">${AI.sample ? `<button class="ide-run sm" data-coach="check">Check my thinking</button>` : ""}${nn < ct.nudges.filter(Boolean).length ? `<button class="ide-run alt sm" data-coach="nudge">Give me a nudge</button>` : ""}</div>`
-          : `${co.notes[s.k] ? `<p class="coach-mine">${esc(co.notes[s.k])}</p>` : `<p class="ide-hint">Skipped.</p>`}`}
-      </section>`;
-    }).join("");
-    const next = COACH_STEPS[co.stage + 1];
-    el.innerHTML = head + `<div class="coach">${steps}${next ? `<button class="ide-run coach-next" data-coach="next">Next: ${esc(next.t)}${scored && next.cost > coachCost(st) && next.cost > HINT_COST[st.hints] ? ` (−${next.cost - Math.max(coachCost(st), HINT_COST[st.hints])} more)` : ""}</button>` : ""}</div>`;
-  }
+  const scored = coachScored(), tab = st.coachTab === "bug" ? "bug" : "learn", tr = st.tour;
+  const peekNext = tr && tr.stops && tr.i < tr.stops.length - 1 && /^Tour/.test(IDE.peek || "");
+  const head = `<div class="coach-peekbar" id="coachpeek"><button class="coach-peekopen" data-coach="unpeek"><span>${esc(IDE.peek || "")}</span><b>Open coach</b></button>${peekNext ? `<button class="coach-peeknext" data-tour="${tr.i + 1}">Next</button>` : ""}</div>
+    <div class="ide-sh">Coach<span class="ide-grow"></span><button class="ib sm" data-act="closecoach" aria-label="Close coach">${ideIcon("close")}</button></div>
+    <div class="coach-tabs" role="tablist" aria-label="Coach">
+      <button role="tab" data-ctab="learn" aria-selected="${tab === "learn"}">Understand the code<span>always free</span></button>
+      <button role="tab" data-ctab="bug" aria-selected="${tab === "bug"}">Find the bug<span>${scored ? (co.stage >= 0 ? `step ${co.stage + 1} of 7` : "costs points") : co.stage >= 0 ? `step ${co.stage + 1} of 7` : "free in drills"}</span></button>
+    </div>`;
+  el.innerHTML = head + (tab === "learn" ? `<div class="coach">${coachLearnHTML(inc, st)}</div>` : coachBugHTML(inc, st, co, scored));
   $$("[data-act]", el).forEach(b => b.onclick = () => ideAct(b.dataset.act));
   $$("[data-coach]", el).forEach(b => b.onclick = () => coachDo(b.dataset.coach, b));
-  $$(".coach-jump", el).forEach(b => b.onclick = () => ideOpen(b.dataset.f, { line: +b.dataset.l, ch: 0 }));
+  $$("[data-ctab]", el).forEach(b => b.onclick = () => { st.coachTab = b.dataset.ctab; saveRun(); ideRenderCoach(); el.scrollTop = 0; });
+  $$("[data-tour]", el).forEach(b => b.onclick = () => tourGo(+b.dataset.tour));
+  $$(".coach-jump, .map-sym", el).forEach(b => b.onclick = () => ideOpen(b.dataset.f, { line: +b.dataset.l, ch: 0 }, { peek: `${ideLabel(b.dataset.f)}:${+b.dataset.l + 1}` }));
   $$(".coach-in", el).forEach(t => t.oninput = () => { co.notes[t.dataset.in] = t.value; saveRun(); });
-  const cur = $(".coach-card.open", el); if (cur && cur.scrollIntoView && co.stage > 0) cur.scrollIntoView({ block: "start" });
+  $$("[data-chip]", el).forEach(b => b.onclick = () => { const m = inc.metrics[+b.dataset.chip]; const add = `Users are affected: ${m.k} is ${m.v}${m.n ? ` (${m.n})` : ""}. `; co.notes.symptom = (co.notes.symptom || "") + add; saveRun(); const t = $('.coach-in[data-in="symptom"]', el); if (t) { t.value = co.notes.symptom; t.focus(); } });
+  $$("[data-sus]", el).forEach(b => b.onchange = () => {
+    const x = coachSuspects(inc)[+b.dataset.sus]; co.sus = co.sus || [];
+    if (b.checked) { if (!co.sus.includes(x)) co.sus.push(x); const line = `${x}: I'd confirm it by `; if (!(co.notes.suspects || "").includes(x)) co.notes.suspects = ((co.notes.suspects || "").trim() ? co.notes.suspects.trim() + "\n" : "") + line; }
+    else co.sus = co.sus.filter(y => y !== x);
+    saveRun(); const t = $('.coach-in[data-in="suspects"]', el); if (t) t.value = co.notes.suspects || "";
+  });
+  const q = $("#coachq", el); if (q) q.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); coachDo("ask", $('[data-coach="ask"]', el)); } };
+  const ts = $("#tourtest", el); if (ts) ts.onchange = () => { IDE.tourTest = ts.value; };
+  glossBind(el);
 }
-function coachCost(st) { const co = st.coach; if (!co || co.stage < 0 || S.run.mode === "drill") return 0; return COACH_STEPS[co.stage].cost; }
+function coachCost(st) { const co = st.coach; const k = Math.max(co ? co.stage : -1, st.coachMax ?? -1); if (k < 0 || S.run.mode === "drill") return 0; return COACH_STEPS[k].cost; }
 function coachDo(a, btn) {
   const c = ideCtx(); if (!c) return; const { inc, st } = c; const co = coachState(st);
   const advance = () => {
     co.stage = Math.min(COACH_STEPS.length - 1, co.stage + 1);
     st.coachMax = Math.max(st.coachMax ?? -1, co.stage);
-    saveRun(); ideRenderSide();
+    saveRun(); ideRenderCoach();
     if (COACH_STEPS[co.stage].k === "reveal") coachExplain();
   };
   if (a === "start") { advance(); return; }
+  if (a === "back") { co.stage = Math.max(0, co.stage - 1); saveRun(); ideRenderCoach(); return; }
+  if (a === "unpeek") { coachUnpeek(); return; }
+  if (a === "explainhere") { explainHere(); return; }
+  if (a === "explainai" || a === "explainstop" || a === "ask") { coachAI(a, btn); return; }
+  if (a === "tour") {
+    const name = IDE.tourTest || tourTests(inc, st)[0]?.name, stops = tourBuild(inc, st, name);
+    if (!stops.length) { toast("This incident has no visible test to start the tour from."); return; }
+    st.tour = { test: name, stops, i: 0 }; saveRun(); tourGo(0); return;
+  }
+  if (a === "tourreset" || a === "tourend") {
+    if (IDE.hl) { try { IDE.hl.clear(); } catch {} IDE.hl = null; }
+    if (a === "tourreset") st.tour = null; else { st.coachTab = "bug"; toast("Tour done. Now try the seven debugging steps, or run the test in scratch and add print() lines."); }
+    saveRun(); ideRenderCoach(); return;
+  }
+  if (a === "tryit") {
+    const name = st.tour?.test || IDE.tourTest || tourTests(inc, st)[0]?.name; if (!name) { toast("No visible test to turn into a script."); return; }
+    const go = () => { st.scratch = testAsScript(inc, name); saveRun(); ideOpen(FILE_SCRATCH, { line: 0, ch: 0 }, { peek: "scratch.py: the test as a script" }); setTimeout(() => runScratch(), 60); };
+    const cur = String(st.scratch || "");
+    if (cur.trim() && cur !== scratchTemplate(inc) && !cur.startsWith("# The visible test")) return confirmModal("Replace scratch.py?", "Your scratch code will be replaced by the visible test, turned into a script that prints each check.", "Replace it", go);
+    go(); return;
+  }
   if (a === "next") {
     const next = COACH_STEPS[co.stage + 1]; if (!next) return;
     const extra = coachScored() ? next.cost - Math.max(coachCost(st), HINT_COST[st.hints]) : 0;
@@ -1376,11 +1773,11 @@ function coachDo(a, btn) {
     advance(); return;
   }
   const k = COACH_STEPS[co.stage].k;
-  if (a === "nudge") { co.nudges[k] = (co.nudges[k] || 0) + 1; saveRun(); ideRenderSide(); return; }
+  if (a === "nudge") { co.nudges[k] = (co.nudges[k] || 0) + 1; saveRun(); ideRenderCoach(); return; }
   if (a === "runtests") { runChecks(true); return; }
   if (a === "opentests") { ideOpen(FILE_TESTS); return; }
   if (a === "apply") { const ch = coachChanged(inc)[0]; if (ch) ideOpen(ch.file, { line: ch.line, ch: 0 }); return; }
-  if (a === "terminal") { st.panel = "terminal"; st.panelOpen = true; $("#ide")?.classList.add("panel-open"); ideRenderPanel(); setTimeout(() => $("#ideline")?.focus(), 30); if (ideMobile()) ideAct("closeside"); return; }
+  if (a === "terminal") { st.panel = "terminal"; st.panelOpen = true; $("#ide")?.classList.add("panel-open"); ideRenderPanel(); setTimeout(() => $("#ideline")?.focus(), 30); if (ideCoachOverlay()) ideAct("closecoach"); return; }
   if (a === "check") {
     const text = (co.notes[k] || "").trim();
     if (text.length < 8) { toast("Write a sentence or two first, then I'll check it."); return; }
@@ -1389,7 +1786,7 @@ function coachDo(a, btn) {
     const later = COACH_STEPS.slice(si + 1).map(s => s.t).join(", ");
     // Only what the learner has already unlocked goes into the prompt, so no answer can coax out a later step.
     const known = [`INCIDENT: ${inc.title}. ${inc.summary}`, `METRICS: ${inc.metrics.map(m => m.k + " " + m.v).join("; ")}`];
-    if (si >= 1) known.push(`SUSPECT LIST SHOWN: ${(AREA_SUSPECTS[inc.area] || []).join("; ")}`);
+    if (si >= 1) known.push(`SUSPECT LIST SHOWN: ${coachSuspects(inc).join("; ")}`);
     if (si >= 2) known.push(`LOGS: ${inc.logs.join(" | ")}`, `TRACE: ${(inc.trace || []).map(t => t[1] + " " + t[2] + "ms " + (t[3] || "")).join(" | ")}`);
     if (si >= 3) known.push(`WHERE THE BUG IS: ${coachChanged(inc).map(x => x.file + ":" + (x.line + 1) + (x.fn ? " " + x.fn + "()" : "")).join(", ")}`, `CODE:\n${Object.keys(inc.solution || {}).map(f => "### " + f + "\n" + inc.files[f]).join("\n").slice(0, 5000)}`);
     if (si >= 4) known.push(`ROOT CAUSE: ${inc.root}`);
@@ -1405,8 +1802,8 @@ Reply in plain words a junior engineer understands. Judge their reasoning agains
 Return ONLY JSON: {"feedback":"2 to 4 sentences","question":"one guiding question, or empty if ready","ready":true or false}`;
     askJSON(prompt).then(v => {
       (co.fb[k] = co.fb[k] || []).push({ feedback: String(v.feedback || "").slice(0, 700), question: v.ready ? "" : String(v.question || "").slice(0, 300) });
-      co.fb[k] = co.fb[k].slice(-3); saveRun(); ideRenderSide();
-    }).catch(() => { toast("I couldn't check that right now. Try a nudge instead."); ideRenderSide(); });
+      co.fb[k] = co.fb[k].slice(-3); saveRun(); ideRenderCoach();
+    }).catch(() => { toast("I couldn't check that right now. Try a nudge instead."); ideRenderCoach(); });
   }
 }
 function coachRevealHTML(inc, st) {
