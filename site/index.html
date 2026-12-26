@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Breakpoint interview gym</title>
+<meta name="claude:search" content="Breakpoint is an interview practice app for AI and backend engineers. You fix simulated production incidents in a timed, proctored-style console that runs real Python tests, debug a small production repo, then take a voice call with an AI interviewer who asks follow-ups and scores you. Warm off-white editorial design with an incident ticker, code editor, question bank and readiness score. Similar to a mock technical interview simulator or LeetCode-style practice for LLM engineering.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/dialog/dialog.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/fold/foldgutter.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/show-hint.min.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="#home" aria-label="Breakpoint home">
+    <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><rect width="30" height="30" rx="9" fill="currentColor"/><circle cx="15" cy="15" r="5.5" fill="var(--bg)"/><rect x="13.6" y="3" width="2.8" height="7" rx="1.4" fill="var(--bg)"/></svg>
+    <span>Breakpoint</span>
+  </a>
+  <nav class="nav" id="nav">
+    <a href="#home">Home</a><a href="#sim">Simulation</a><a href="#call">Interview</a><a href="#drills">Drills</a><a href="#bank">Questions</a><a href="#progress">Progress</a>
+  </nav>
+  <claude-share></claude-share>
+</div></header>
+<nav class="tabbar" id="tabbar" aria-label="Sections"><a href="#home">Home</a><a href="#sim">Simulate</a><a href="#call">Interview</a><a href="#drills">Drills</a><a href="#progress">Progress</a></nav>
+<main id="app"><div class="wrap sec"><h1>Breakpoint</h1><p class="lede">Loading the interview gym…</p></div></main>
+<div id="cam" class="cam hide" aria-live="polite"><span>Proctor view</span><video id="camv" playsinline muted autoplay></video></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/python/python.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/matchbrackets.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/search/searchcursor.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/dialog/dialog.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/search/search.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/search/jump-to-line.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/selection/active-line.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/closebrackets.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/comment/comment.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/fold/foldcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/fold/foldgutter.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/fold/indent-fold.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/show-hint.min.js"></script>
+<script src="incidents.js"></script>
+<script src="bank.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
