@@ -1,7 +1,7 @@
 import { JSDOM } from "jsdom";
 import { loadPyodide } from "pyodide";
 import fs from "fs";
-const SITE = "../site/";
+const SITE = "../frontend/";
 const html = fs.readFileSync(SITE + "index.html", "utf8").replace(/<script src=[^>]*><\/script>/g, "");
 const dom = new JSDOM(html, { url: "https://bp.test/#home", runScripts: "outside-only", pretendToBeVisual: true });
 const w = dom.window;
@@ -50,7 +50,7 @@ const tts = { speak: async () => { calls.tts++; }, stop() {}, onState() {} };
 w.claude = { use: async n => AI_MODE === "ai" ? ({ sample, tts }[n] ?? null) : null };
 if (process.argv[3] === "cm") { w.document.createRange = () => ({ setEnd() {}, setStart() {}, getBoundingClientRect: () => ({ right: 0 }), getClientRects: () => ({ length: 0, left: 0, right: 0 }) }); w.eval(fs.readFileSync("node_modules/codemirror/lib/codemirror.js", "utf8")); w.eval(fs.readFileSync("node_modules/codemirror/mode/python/python.js", "utf8"));
   for (const a of ["search/searchcursor", "dialog/dialog", "search/search", "search/jump-to-line", "selection/active-line", "edit/matchbrackets", "edit/closebrackets", "comment/comment", "fold/foldcode", "fold/foldgutter", "fold/indent-fold", "hint/show-hint"]) w.eval(fs.readFileSync(`node_modules/codemirror/addon/${a}.js`, "utf8")); }
-for (const f of ["incidents.js", "bank.js", "app.js"]) { let src = fs.readFileSync(SITE + f, "utf8"); if (f === "app.js") { const i = src.lastIndexOf("}"); src = src.slice(0, i) + "\nwindow.__t = { get S() { return S; }, byId, pickVariant, baseId, ideSymbols, ideImports, ideText, ideDefinition, ideGoToDef, idePalette };\n" + src.slice(i); } w.eval(src + "\n//# sourceURL=" + f); }
+for (const f of ["config.js", "platform.js", "incidents.js", "bank.js", "app.js"]) { let src = fs.readFileSync(SITE + f, "utf8"); if (f === "app.js") { const i = src.lastIndexOf("}"); src = src.slice(0, i) + "\nwindow.__t = { get S() { return S; }, byId, pickVariant, baseId, ideSymbols, ideImports, ideText, ideDefinition, ideGoToDef, idePalette };\n" + src.slice(i); } w.eval(src + "\n//# sourceURL=" + f); }
 const E = expr => w.eval("(function(){ with (window.__t) { return (" + expr + "); } })()");
 
 const $ = s => w.document.querySelector(s), $$ = s => [...w.document.querySelectorAll(s)];

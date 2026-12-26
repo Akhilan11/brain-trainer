@@ -2,8 +2,8 @@
 // or reports no tampering, is caught.
 import { loadPyodide } from "pyodide"; import fs from "fs"; import vm from "vm";
 const ctx = { window: {} }; vm.createContext(ctx);
-vm.runInContext(fs.readFileSync("../site/incidents.js", "utf8"), ctx);
-const app = fs.readFileSync("../site/app.js", "utf8");
+vm.runInContext(fs.readFileSync("../frontend/incidents.js", "utf8"), ctx);
+const app = fs.readFileSync("../frontend/app.js", "utf8");
 const J = new Function(app.slice(app.indexOf("function disguiseTests"), app.indexOf("function judgeRun")) + "\nreturn {disguiseTests, canarySrc, readCanaries};")();
 const py = await loadPyodide(); py.runPython(ctx.window.HARNESS);
 let bad = 0;

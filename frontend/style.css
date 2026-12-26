@@ -48,7 +48,7 @@ main{padding-bottom:calc(60px + env(safe-area-inset-bottom,0px))}
 .mono{font-family:var(--mono)}
 .sec{padding:clamp(28px,5vw,64px) 0}
 .ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}
-textarea,input[type=text],select{width:100%;background:var(--panel);border:1px solid transparent;border-radius:var(--r2);padding:12px 14px;font-size:16px;line-height:1.5}
+textarea,input[type=text],input[type=password],input[type=email],select{width:100%;background:var(--panel);border:1px solid transparent;border-radius:var(--r2);padding:12px 14px;font-size:16px;line-height:1.5}
 textarea{min-height:120px;resize:vertical}
 select{appearance:none;-webkit-appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--ink2) 50%),linear-gradient(135deg,var(--ink2) 50%,transparent 50%);background-position:calc(100% - 20px) 55%,calc(100% - 15px) 55%;background-size:5px 5px;background-repeat:no-repeat;padding-right:36px}
 label.f{display:grid;gap:6px;font-size:14px;color:var(--ink2)}
