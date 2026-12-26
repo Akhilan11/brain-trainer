@@ -5,6 +5,7 @@ const SITE = "../site/";
 const html = fs.readFileSync(SITE + "index.html", "utf8").replace(/<script src=[^>]*><\/script>/g, "");
 const dom = new JSDOM(html, { url: "https://bp.test/#home", runScripts: "outside-only", pretendToBeVisual: true });
 const w = dom.window;
+w.focus = () => {}; // jsdom has no window.focus; CodeMirror calls it
 const errors = [];
 w.addEventListener("error", e => errors.push(e.message));
 w.console.error = (...a) => errors.push(a.join(" "));

@@ -78,4 +78,4 @@ node e2e.mjs ai cm        # the same, with the CodeMirror editor loaded
 python3 tools/build_incidents.py
 ```
 
-Known issue: right now this stops with "fix touches files the candidate can't edit" on repo-learnbot. `incidents/repo-learnbot/fix/` still holds `cache.py` and `chunker.py`, and `alt/scope-in-get_or_compute/` is a whole older fix; both are from an older version of the repo round that the app no longer uses. For the same reason `verify.py` currently ends with PROBLEMS on that alt. The committed `site/incidents.js` is fine and the app runs as is.
+It rebuilds every incident and its second version, and writes the same file byte for byte when nothing has changed.
