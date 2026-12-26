@@ -173,6 +173,13 @@ async function partB() {
     const fix = fs.readFileSync("../incidents/slow-query/fix/progress_repo.py", "utf8");
     await go("drill--slow-query"); await sleep(300);
     await click('.tab[data-t="patch"]', 150);
+    // the coach's "where the bug is" step fetches the reference fix from the server (recorded as a hint)
+    await click('[data-act="coach"]'); await click('[data-ctab="bug"]'); await click('[data-coach="start"]');
+    for (let i = 0; i < 3; i++) { await click('[data-coach="next"]', 120); const y = $("#cy"); if (y) { y.click(); await sleep(120); } }
+    const sq = () => w.INCIDENTS.find(i => i.id === "slow-query");
+    await waitFor(() => sq().solution, 8000, "coach fetched the fix");
+    step("coach step 4 fetched the reference fix from the server: " + Object.keys(sq().solution).join(", ") + " | coach shows " + ($$(".coach-jump").length) + " jump link(s)");
+    await click('[data-act="closecoach"]');
     const ta = $("#fb");
     if (ta) { ta.value = fix; ta.dispatchEvent(new w.Event("input")); } else fail("no editor textarea");
     await click('.tab[data-t="ship"]');
@@ -183,7 +190,7 @@ async function partB() {
     step("shipped: score " + $(".score").textContent + " | " + (txt.match(/Hidden \d+\/\d+/) || [""])[0] + " | reference fix shown " + /Root cause and reference fix/.test(txt));
     if (!/Hidden (\d+)\/\1/.test(txt)) fail("hidden tests did not all pass on the server");
     const att = await (await fetch(base + "/api/attempts", { headers: { authorization: "Bearer " + token } })).json();
-    if (att.length !== 1 || att[0].tests_frac !== 1) fail("attempt not recorded: " + JSON.stringify(att));
+    if (att.length !== 1 || att[0].tests_frac !== 1 || att[0].practice) fail("attempt not recorded: " + JSON.stringify(att));
     step("server recorded the attempt: tests " + att[0].tests_frac);
 
     // progress syncs to the account

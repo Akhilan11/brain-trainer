@@ -31,7 +31,7 @@ w.Worker = class {
 };
 const calls = { sample: 0, tts: 0 };
 const AI_MODE = process.argv[2] || "ai";
-const sample = async (input) => ({ text: JSON.stringify(await sample.json(input)) });
+const sample = async (input) => String(input).includes("friendly senior engineer") ? (calls.sample++, { text: "This function builds the search index from the documents and gives it back. It is the bug: it should use the other model. The test then asks it questions." }) : ({ text: JSON.stringify(await sample.json(input)) });
 let evalN = 0;
 sample.json = async (prompt) => {
   calls.sample++;
@@ -50,7 +50,7 @@ const tts = { speak: async () => { calls.tts++; }, stop() {}, onState() {} };
 w.claude = { use: async n => AI_MODE === "ai" ? ({ sample, tts }[n] ?? null) : null };
 if (process.argv[3] === "cm") { w.document.createRange = () => ({ setEnd() {}, setStart() {}, getBoundingClientRect: () => ({ right: 0 }), getClientRects: () => ({ length: 0, left: 0, right: 0 }) }); w.eval(fs.readFileSync("node_modules/codemirror/lib/codemirror.js", "utf8")); w.eval(fs.readFileSync("node_modules/codemirror/mode/python/python.js", "utf8"));
   for (const a of ["search/searchcursor", "dialog/dialog", "search/search", "search/jump-to-line", "selection/active-line", "edit/matchbrackets", "edit/closebrackets", "comment/comment", "fold/foldcode", "fold/foldgutter", "fold/indent-fold", "hint/show-hint"]) w.eval(fs.readFileSync(`node_modules/codemirror/addon/${a}.js`, "utf8")); }
-for (const f of ["config.js", "platform.js", "incidents.js", "bank.js", "app.js"]) { let src = fs.readFileSync(SITE + f, "utf8"); if (f === "app.js") { const i = src.lastIndexOf("}"); src = src.slice(0, i) + "\nwindow.__t = { get S() { return S; }, byId, pickVariant, baseId, ideSymbols, ideImports, ideText, ideDefinition, ideGoToDef, idePalette };\n" + src.slice(i); } w.eval(src + "\n//# sourceURL=" + f); }
+for (const f of ["config.js", "platform.js", "incidents.js", "bank.js", "app.js"]) { let src = fs.readFileSync(SITE + f, "utf8"); if (f === "app.js") { const i = src.lastIndexOf("}"); src = src.slice(0, i) + "\nwindow.__t = { get S() { return S; }, byId, coachChanged, scrubHint, coachSuspects, pickVariant, baseId, ideSymbols, ideImports, ideText, ideDefinition, ideGoToDef, idePalette };\n" + src.slice(i); } w.eval(src + "\n//# sourceURL=" + f); }
 const E = expr => w.eval("(function(){ with (window.__t) { return (" + expr + "); } })()");
 
 const $ = s => w.document.querySelector(s), $$ = s => [...w.document.querySelectorAll(s)];
@@ -125,7 +125,7 @@ try {
       if (ro) { await click(ro); step("platform file read-only: " + (!!$("#fb[readonly]") || !!($(".CodeMirror") && $(".CodeMirror").CodeMirror.getOption("readOnly")))); }
     }
     const firstOwned = INC[id].owned[0]; await openFile(firstOwned);
-    if (k === 1) { await click('[data-act="coach"]'); await click('[data-coach="start"]'); await click('[data-coach="next"]'); await click('[data-coach="next"]'); const m = $("[role=dialog]"); step("coach step 3 in a scored run asks first: " + !!m + " " + (m ? m.textContent.slice(0, 60) : "")); await closeModal(); await click('[data-act="closeside"]'); }
+    if (k === 1) { await click('[data-act="coach"]'); await click('[data-ctab="bug"]'); await click('[data-coach="start"]'); await click('[data-coach="next"]'); await click('[data-coach="next"]'); const m = $("[role=dialog]"); step("coach step 3 in a scored run asks first: " + !!m + " " + (m ? m.textContent.slice(0, 60) : "")); await closeModal(); await click('[data-act="closecoach"]'); }
     await click("#run");
     await waitFor(() => $("#out .pill"), 60000, "checks");
     step(id + ": run checks -> " + $("#out .pill").textContent);
@@ -205,12 +205,22 @@ try {
       await click('[data-act="back"]', 150); step("back -> " + curFile() + " | crumbs: " + $("#idecrumbs").textContent);
       cmi.setCursor({ line: ln, ch: 4 });
     } else step("F12: textarea fallback (no CodeMirror in this mode)");
-    await click('[data-act="coach"]'); await click('[data-coach="start"]');
+    await click('[data-act="coach"]'); step("coach opens on: " + (($('.coach-tabs [aria-selected="true"]') || {}).textContent || "?") + " | map files " + $$(".map-f").length + " | map functions " + $$(".map-sym").length);
+    await click('[data-coach="tour"]', 200); step("tour stops: " + E("S.run.inc[S.run.cur].tour.stops.map(s => s.name).join(' > ')") + " | now in " + curFile());
+    await click('.tour-nav [data-tour="1"]', 200); step("tour next -> " + curFile() + " | " + (($(".tour-h") || {}).textContent || "").replace(/\s+/g, " ") + " | " + (($(".tour-card > p") || {}).textContent || "").slice(0, 90));
+    if ($(".CodeMirror")) step("tour highlight marks: " + $(".CodeMirror").CodeMirror.getAllMarks().length);
+    await click('[data-coach="explainhere"]', 120); step("explain: " + (($(".exp-lines") || {}).textContent || "(none)").replace(/\s+/g, " ").slice(0, 140));
+    if ($('[data-coach="explainai"]')) { await click('[data-coach="explainai"]', 250); step("explain ai: " + (($(".coach-aiexp") || {}).textContent || "(none)").slice(0, 80)); }
+    if ($("#coachq")) { $("#coachq").value = "What does rebuild() return?"; await click('[data-coach="ask"]', 250); step("ask: " + (($(".coach-qa") || {}).textContent || "(none)").slice(0, 100)); }
+    await click('[data-coach="tryit"]', 120); await closeModal(); await sleep(300); await waitFor(() => $("#runscr") && !$("#runscr").disabled, 60000, "scratch");
+    step("test as a script -> " + curFile() + " | terminal: " + (($(".ide-term") || {}).textContent || "").replace(/\s+/g, " ").slice(-160));
+    await click('[data-act="closecoach"]');
+    await click('[data-act="coach"]'); await click('[data-ctab="bug"]'); await click('[data-coach="start"]');
     { const t = $('.coach-in[data-in="symptom"]'); t.value = "Users get wrong answers since the refresh; top-1 accuracy dropped."; t.dispatchEvent(new w.Event("input")); }
     if ($('[data-coach="check"]')) { await click('[data-coach="check"]', 200); step("coach feedback: " + (($(".coach-fb") || {}).textContent || "").slice(0, 70)); }
     await click('[data-coach="nudge"]'); step("coach nudge: " + (($(".coach-nudge") || {}).textContent || "").slice(0, 60));
     for (let i = 0; i < 6; i++) { await click('[data-coach="next"]', 80); await closeModal(); if (i === 2) { step("coach narrow step points at: " + $$(".coach-jump").map(b => b.textContent).join(", ")); const jb = $(".coach-jump"); if (jb) { await click(jb, 120); step("coach jump -> " + curFile() + ":" + ($(".CodeMirror") ? $(".CodeMirror").CodeMirror.getCursor().line + 1 : "?")); if (!$('[data-coach="next"]')) { await click('[data-act="coach"]'); step("coach reopened after the jump (phone drawer), still at step " + $$(".coach-card").length); } } } }
-    step("coach steps open: " + $$(".coach-card").length + " | jumps " + $$(".coach-jump").length + " | diff lines " + $$("#coachreveal .da, #coachreveal .dr").length);
+    step("coach at: " + (($(".coach-prog-t") || {}).textContent || "?") + " | jumps " + $$(".coach-jump").length + " | diff lines " + $$("#coachreveal .da, #coachreveal .dr").length);
     await sleep(200); step("coach explanation: " + (($(".coach-explain") || {}).textContent || "(none)").slice(0, 80));
     { const j = $(".coach-jump"); if (j) { await click(j, 120); step("coach jump -> " + curFile()); } }
   }
@@ -221,8 +231,8 @@ try {
   { await go("drill--repo-learnbot"); await sleep(200); await click('.tab[data-t="patch"]');
     step("repo round: explorer files " + $$("#ideside .ide-item").length + " | open " + curFile());
     await click("#run"); await waitFor(() => $("#out .pill"), 60000, "repo checks"); step("repo checks: " + $("#out .pill").textContent + " | problems " + ($("#pc-problems") || {}).textContent);
-    await click('[data-act="coach"]'); await click('[data-coach="start"]'); for (let i = 0; i < 3; i++) { await click('[data-coach="next"]', 60); await closeModal(); }
-    step("repo coach points at: " + $$(".coach-jump").map(b => b.textContent).join(", ")); }
+    await click('[data-act="coach"]'); await click('[data-ctab="bug"]'); await click('[data-coach="start"]'); for (let i = 0; i < 3; i++) { await click('[data-coach="next"]', 60); await closeModal(); }
+    step("repo coach points at: " + $$(".coach-jump").map(b => b.textContent).join(", ") + " | raw " + JSON.stringify(E("coachChanged(byId[\"repo-learnbot\"])"))); }
   await go("home");
   step("home readiness " + $(".ring b").textContent);
   await go("progress");
